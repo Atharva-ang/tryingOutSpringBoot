@@ -42,8 +42,7 @@ public class TaskService {
         boolean exists = taskRepository.existsById(taskId);
         if (!exists) {
 
-            System.out.println("Task with id " + taskId + " not found.");
-            return;
+            throw new ResourceNotFoundException("Task not found" + taskId);
         }
 
         taskRepository.deleteById(taskId);

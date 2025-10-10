@@ -110,6 +110,7 @@ class TaskServiceTest {
 
 
     }
+
     //Time to delete task by ID
     @Test
     void whenTaskExists_IsDeleted_shouldDeleteTheTask() {
@@ -121,6 +122,49 @@ class TaskServiceTest {
         taskService.deleteTask(1L);
 
 
-        verify (taskRepository).deleteById(task1.getId());
+        verify(taskRepository).deleteById(task1.getId());
     }
+
+    @Test
+    void whenTaskDoesNotExist_IsDeleted_shouldThrowException() {
+        Long nonExistentTaskId = 99L;
+        Mockito.when(taskRepository.existsById(99L)).thenReturn(false);
+
+        assertThrows(ResourceNotFoundException.class, () -> {
+            taskService.deleteTask(nonExistentTaskId);
+        });
+    }
+
+    //LEts update the task
+
+    @Test
+    void whenTaskExists_shouldUpdateTheTaskSuccessfully() {
+
+        Long taskId = 1L;
+        Task existingTask = new Task();
+        existingTask.setId(taskId);
+        existingTask.setTitle("Original Title");
+
+        Task updatedDetails = new Task();
+        updatedDetails.setTitle("UPDATED Title");
+
+        Mockito.when(taskRepository.findById(taskId)).thenReturn(Optional.of(existingTask));
+        Mockito.when(taskRepository.save(any(Task.class))).thenReturn(existingTask);
+
+        Task actualTask = taskService.updateTask(taskId, updatedDetails);
+
+        assertNotNull(actualTask);
+        assertEquals("UPDATED Title", actualTask.getTitle());
+    }
+
+    @Test
+    void whenTaskDoesNotUpdate_ShouldThrowException() {
+        Long taskId = 1L;
+        Task task1 = new Task();
+
+        Mockito.when(taskRepository.findById(taskId)).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class, () -> {taskService.updateTask(taskId, task1);});
+    }
+
 }
