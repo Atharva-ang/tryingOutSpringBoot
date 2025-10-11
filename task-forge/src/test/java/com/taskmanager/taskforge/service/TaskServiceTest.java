@@ -158,6 +158,7 @@ class TaskServiceTest {
     }
 
     @Test
+
     void whenTaskDoesNotUpdate_ShouldThrowException() {
         Long taskId = 1L;
         Task task1 = new Task();

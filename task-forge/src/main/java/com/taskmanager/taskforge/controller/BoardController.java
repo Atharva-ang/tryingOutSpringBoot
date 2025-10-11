@@ -12,7 +12,7 @@ public class BoardController {
 
     private final BoardRepository boardRepository;
 
-    @Autowired
+
     public BoardController(BoardRepository boardRepository) {
         this.boardRepository = boardRepository;
     }
