@@ -33,10 +33,10 @@ public class TaskController {
     @GetMapping
     public ResponseEntity<List<TaskResponseDto>> getAllTasks(@AuthenticationPrincipal UserDetails currentUser) {
         List<Task> tasks = taskService.getAllTasks(currentUser);
-        List<TaskResponseDto> responseDtos = tasks.stream()
+        List<TaskResponseDto> responseDto = tasks.stream()
                 .map(this::convertToResponseDto)
                 .collect(Collectors.toList());
-        return ResponseEntity.ok(responseDtos);
+        return ResponseEntity.ok(responseDto);
     }
 
     @GetMapping("/{id}")
