@@ -1,18 +1,20 @@
 package com.taskmanager.taskforge.service;
 
-
+import com.taskmanager.taskforge.dto.TaskRequestDto;
 import com.taskmanager.taskforge.exception.ResourceNotFoundException;
 import com.taskmanager.taskforge.model.Task;
+import com.taskmanager.taskforge.model.User;
 import com.taskmanager.taskforge.repository.TaskRepository;
+import com.taskmanager.taskforge.repository.UserRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.core.userdetails.UserDetails;
 
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 
@@ -20,152 +22,141 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 
-
 @ExtendWith(MockitoExtension.class)
 class TaskServiceTest {
 
     @Mock
     private TaskRepository taskRepository;
+
+    @Mock
+    private UserRepository userRepository;
+
     @InjectMocks
     private TaskService taskService;
 
-    //Get tasks by ID
+    private UserDetails mockUserDetails;
+    private User mockUser;
+
+    @BeforeEach
+    void setUp() {
+        mockUserDetails = Mockito.mock(UserDetails.class);
+        mockUser = new User();
+        mockUser.setId(1L);
+        mockUser.setUsername("testuser");
+        Mockito.when(mockUserDetails.getUsername()).thenReturn("testuser");
+        Mockito.when(userRepository.findByUsername("testuser")).thenReturn(Optional.of(mockUser));
+    }
+
     @Test
-    void whenTaskExists_shouldGetTheTaskById() {
-        Task task1 = new Task();
-        task1.setId(1L);
-        task1.setTitle("Task 1");
+    void whenGetTaskByIdAndTaskExistsAndUserIsOwner_shouldReturnTask() {
+        Task task = new Task();
+        task.setId(1L);
+        task.setUser(mockUser);
 
-//        Task task2 = new Task();
-//        task2.setId(2L);
-//        task2.setTitle("Task 2");
+        Mockito.when(taskRepository.findById(1L)).thenReturn(Optional.of(task));
 
-        Mockito.when(taskRepository.findById(1L)).thenReturn(Optional.of(task1));
-
-        Task actualTask = taskService.getTaskById(1L);
-
+        Task actualTask = taskService.getTaskById(1L, mockUserDetails);
 
         assertNotNull(actualTask);
         assertEquals(1L, actualTask.getId());
-
     }
 
     @Test
-    void whenTaskDoesNotExist_shouldThrowException() {
-        Long nonExistentTaskId = 99L;
-        Mockito.when(taskRepository.findById(nonExistentTaskId)).thenReturn(Optional.empty());
-        assertThrows(ResourceNotFoundException.class, () -> taskService.getTaskById(nonExistentTaskId));
+    void whenGetTaskByIdAndUserIsNotOwner_shouldThrowException() {
+        User anotherUser = new User();
+        anotherUser.setId(2L);
+        Task task = new Task();
+        task.setId(1L);
+        task.setUser(anotherUser);
+
+        Mockito.when(taskRepository.findById(1L)).thenReturn(Optional.of(task));
+
+        assertThrows(ResourceNotFoundException.class, () -> taskService.getTaskById(1L, mockUserDetails));
     }
 
-    // Get all tasks
     @Test
-    void whenTasksExist_shouldGetAllTasks() {
-        Task task1 = new Task();
-        task1.setId(1L);
-        task1.setTitle("Task 1");
+    void whenGetAllTasks_shouldReturnOnlyUserTasks() {
+        Task task = new Task();
+        task.setUser(mockUser);
+        Mockito.when(taskRepository.findAllByUserId(mockUser.getId())).thenReturn(List.of(task));
 
-        Task task2 = new Task();
-        task2.setId(2L);
-        task2.setTitle("Task 2");
-
-        List<Task> taskList = new ArrayList<>();
-        taskList.add(task1);
-        taskList.add(task2);
-
-        Mockito.when(taskRepository.findAll()).thenReturn(taskList);
-
-        List<Task> actualTasks = taskService.getAllTasks();
+        List<Task> actualTasks = taskService.getAllTasks(mockUserDetails);
 
         assertNotNull(actualTasks);
-        assertEquals(2, actualTasks.size());
-
+        assertEquals(1, actualTasks.size());
     }
 
     @Test
-    void whenTasksDontExist_shouldThrowException() {
-        Mockito.when(taskRepository.findAll()).thenReturn(Collections.emptyList());
+    void whenCreateTask_shouldReturnSavedTaskWithUser() {
+        TaskRequestDto taskDto = new TaskRequestDto();
+        taskDto.setTitle("New Task");
 
-        List<Task> taskList = taskService.getAllTasks();
+        Mockito.when(taskRepository.save(any(Task.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        assertNotNull(taskList);
-        assertTrue(taskList.isEmpty());
-    }
-
-    //Now we get tyo Creating the tasks
-    @Test
-    void whenTaskIsSaved_shouldReturnTheSavedTask() {
-        Task task1 = new Task();
-        task1.setTitle("Task 1");
-
-        Task task2 = new Task();
-        task2.setId(2L);
-        task2.setTitle("Task 2");
-
-        Mockito.when(taskRepository.save(any(Task.class))).thenReturn(task2);
-
-        Task actualTask = taskService.createTask(task1);
+        Task actualTask = taskService.createTask(taskDto, mockUserDetails);
 
         assertNotNull(actualTask);
-        assertEquals(2, actualTask.getId());
-
-
-    }
-
-    //Time to delete task by ID
-    @Test
-    void whenTaskExists_IsDeleted_shouldDeleteTheTask() {
-        Task task1 = new Task();
-        task1.setId(1L);
-        task1.setTitle("Task 1");
-
-        Mockito.when(taskRepository.existsById(1L)).thenReturn(true);
-        taskService.deleteTask(1L);
-
-
-        verify(taskRepository).deleteById(task1.getId());
+        assertNotNull(actualTask.getUser());
+        assertEquals("testuser", actualTask.getUser().getUsername());
     }
 
     @Test
-    void whenTaskDoesNotExist_IsDeleted_shouldThrowException() {
-        Long nonExistentTaskId = 99L;
-        Mockito.when(taskRepository.existsById(99L)).thenReturn(false);
+    void whenDeleteTaskAndUserIsOwner_shouldDeleteSuccessfully() {
+        Task task = new Task();
+        task.setId(1L);
+        task.setUser(mockUser);
 
-        assertThrows(ResourceNotFoundException.class, () -> {
-            taskService.deleteTask(nonExistentTaskId);
-        });
+        Mockito.when(taskRepository.findById(1L)).thenReturn(Optional.of(task));
+
+        taskService.deleteTask(1L, mockUserDetails);
+
+        verify(taskRepository).delete(task);
     }
 
-    //LEts update the task
+    @Test
+    void whenDeleteTaskAndUserIsNotOwner_shouldThrowException() {
+        User anotherUser = new User();
+        anotherUser.setId(2L);
+        Task task = new Task();
+        task.setId(1L);
+        task.setUser(anotherUser);
+
+        Mockito.when(taskRepository.findById(1L)).thenReturn(Optional.of(task));
+
+        assertThrows(ResourceNotFoundException.class, () -> taskService.deleteTask(1L, mockUserDetails));
+    }
 
     @Test
-    void whenTaskExists_shouldUpdateTheTaskSuccessfully() {
-
-        Long taskId = 1L;
+    void whenUpdateTaskAndUserIsOwner_shouldReturnUpdatedTask() {
         Task existingTask = new Task();
-        existingTask.setId(taskId);
-        existingTask.setTitle("Original Title");
+        existingTask.setId(1L);
+        existingTask.setTitle("Original");
+        existingTask.setUser(mockUser);
 
-        Task updatedDetails = new Task();
-        updatedDetails.setTitle("UPDATED Title");
+        TaskRequestDto updatedDetails = new TaskRequestDto();
+        updatedDetails.setTitle("Updated");
 
-        Mockito.when(taskRepository.findById(taskId)).thenReturn(Optional.of(existingTask));
+        Mockito.when(taskRepository.findById(1L)).thenReturn(Optional.of(existingTask));
         Mockito.when(taskRepository.save(any(Task.class))).thenReturn(existingTask);
 
-        Task actualTask = taskService.updateTask(taskId, updatedDetails);
+        Task actualTask = taskService.updateTask(1L, updatedDetails, mockUserDetails);
 
         assertNotNull(actualTask);
-        assertEquals("UPDATED Title", actualTask.getTitle());
+        assertEquals("Updated", actualTask.getTitle());
     }
 
     @Test
+    void whenUpdateTaskAndUserIsNotOwner_shouldThrowException() {
+        User anotherUser = new User();
+        anotherUser.setId(2L);
+        Task existingTask = new Task();
+        existingTask.setId(1L);
+        existingTask.setUser(anotherUser);
 
-    void whenTaskDoesNotUpdate_ShouldThrowException() {
-        Long taskId = 1L;
-        Task task1 = new Task();
+        TaskRequestDto updatedDetails = new TaskRequestDto();
 
-        Mockito.when(taskRepository.findById(taskId)).thenReturn(Optional.empty());
+        Mockito.when(taskRepository.findById(1L)).thenReturn(Optional.of(existingTask));
 
-        assertThrows(ResourceNotFoundException.class, () -> {taskService.updateTask(taskId, task1);});
+        assertThrows(ResourceNotFoundException.class, () -> taskService.updateTask(1L, updatedDetails, mockUserDetails));
     }
-
 }
